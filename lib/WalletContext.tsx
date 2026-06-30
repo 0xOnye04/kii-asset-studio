@@ -88,11 +88,31 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
     : null;
 
   const connectKeplr = async () => {
-    if (!window.keplr) {
-      throw new Error('Please install Keplr extension');
+    // Check if Keplr is actually installed (not just a compatibility layer from another wallet)
+    let keplr = window.keplr;
+    
+    // If multiple wallets are installed, try to find the real Keplr
+    // Keplr typically has a version property and unique methods
+    if (keplr) {
+      // Check if this is actually Keplr by looking for unique properties
+      // OKX Wallet and others might have different identifiers
+      const isRealKeplr = keplr.version || 
+                          (keplr as any).mode === 'extension' ||
+                          typeof (keplr as any).getKey === 'function';
+      
+      if (!isRealKeplr) {
+        // If it's not real Keplr, try to find the real one
+        // Some wallets inject keplr but also have their own namespace
+        // Try to get the original Keplr if possible
+        keplr = (window as any)._keplr || window.keplr;
+      }
     }
 
-    await window.keplr.experimentalSuggestChain({
+    if (!keplr) {
+      throw new Error('Please install Keplr extension from https://keplr.app');
+    }
+
+    await keplr.experimentalSuggestChain({
       chainId: config.chainId,
       chainName: 'KiiChain Testnet Oro',
       rpc: config.rpcUrl,
@@ -132,8 +152,8 @@ export const WalletProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       },
     });
 
-    await window.keplr.enable(config.chainId);
-    const offlineSigner = window.keplr.getOfflineSigner(config.chainId);
+    await keplr.enable(config.chainId);
+    const offlineSigner = keplr.getOfflineSigner(config.chainId);
     const accounts = await offlineSigner.getAccounts();
     const client = await createRwaClientFromSigner(
       offlineSigner
